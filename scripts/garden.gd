@@ -13,6 +13,7 @@ var energy := MAX_ENERGY
 var seeds := 3
 var last_energy_time := 0
 var last_rest_time := 0
+var ui_refresh_elapsed := 0.0
 var selected_plot := 0
 var plots: Array[Node3D] = []
 var planted: Array[bool] = [false, false, false]
@@ -44,6 +45,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_energy()
+	ui_refresh_elapsed += delta
+	if ui_refresh_elapsed >= 1.0:
+		ui_refresh_elapsed = 0.0
+		if is_instance_valid(status_label):
+			_refresh_ui()
 	for i in range(plots.size()):
 		if planted[i] and growth[i] < 1.0:
 			var previous_stage := int(growth[i] * 4.0)
@@ -490,9 +496,9 @@ func _material(color: Color) -> StandardMaterial3D:
 	return material
 
 func _refresh_ui() -> void:
-	coins_label.text = "  ✿  %d coins" % coins
-	energy_label.text = "  ⚡  %d / %d energy" % [energy, MAX_ENERGY]
-	seed_label.text = "  🌱  %d seeds" % seeds
+	coins_label.text = "Coins: %d" % coins
+	energy_label.text = "Energy: %d / %d" % [energy, MAX_ENERGY]
+	seed_label.text = "Seeds: %d" % seeds
 	plot_label.text = "Garden bed %d of %d" % [selected_plot + 1, plots.size()]
 	plant_button.disabled = planted[selected_plot] or seeds <= 0 or energy < 1
 	plant_button.text = "Growing..." if planted[selected_plot] else "Plant"
