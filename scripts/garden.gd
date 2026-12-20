@@ -2,8 +2,17 @@ extends Node3D
 
 const PLOT_COST := 5
 const GROW_SECONDS := 18.0
+const MAX_ENERGY := 12
+const ENERGY_REGEN_SECONDS := 180.0
+const REST_COOLDOWN_SECONDS := 60.0
+const SEED_PRICE := 5
+const FLOWER_SELL_PRICE := 15
 
 var coins := 20
+var energy := MAX_ENERGY
+var seeds := 3
+var last_energy_time := 0
+var last_rest_time := 0
 var selected_plot := 0
 var plots: Array[Node3D] = []
 var planted: Array[bool] = [false, false, false]
@@ -15,10 +24,15 @@ var dragging_camera := false
 var last_pointer := Vector2.ZERO
 var status_label: Label
 var coins_label: Label
+var energy_label: Label
+var seed_label: Label
 var plot_label: Label
 var plant_button: Button
 var water_button: Button
 var select_button: Button
+var shop_button: Button
+var harvest_button: Button
+var rest_button: Button
 
 func _ready() -> void:
 	_build_world()
@@ -29,6 +43,7 @@ func _ready() -> void:
 	_refresh_ui()
 
 func _process(delta: float) -> void:
+	_update_energy()
 	for i in range(plots.size()):
 		if planted[i] and growth[i] < 1.0:
 			var previous_stage := int(growth[i] * 4.0)
@@ -36,8 +51,7 @@ func _process(delta: float) -> void:
 			if int(growth[i] * 4.0) != previous_stage or growth[i] >= 1.0:
 				_update_flower(i)
 			if growth[i] >= 1.0:
-				coins += 8
-				status_label.text = "A flower bloomed! You earned 8 coins."
+				status_label.text = "A beautiful flower is ready to harvest and sell!"
 				_save_progress()
 				_refresh_ui()
 
@@ -164,14 +178,26 @@ func _build_ui() -> void:
 	layer.add_child(root)
 
 	coins_label = Label.new()
-	coins_label.position = Vector2(24, 18)
-	coins_label.add_theme_font_size_override("font_size", 28)
+	coins_label.position = Vector2(24, 14)
+	coins_label.add_theme_font_size_override("font_size", 25)
 	coins_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
 	root.add_child(coins_label)
 
+	energy_label = Label.new()
+	energy_label.position = Vector2(24, 48)
+	energy_label.add_theme_font_size_override("font_size", 20)
+	energy_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
+	root.add_child(energy_label)
+
+	seed_label = Label.new()
+	seed_label.position = Vector2(24, 78)
+	seed_label.add_theme_font_size_override("font_size", 19)
+	seed_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
+	root.add_child(seed_label)
+
 	plot_label = Label.new()
-	plot_label.position = Vector2(24, 58)
-	plot_label.add_theme_font_size_override("font_size", 22)
+	plot_label.position = Vector2(24, 108)
+	plot_label.add_theme_font_size_override("font_size", 19)
 	plot_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
 	root.add_child(plot_label)
 
@@ -180,30 +206,52 @@ func _build_ui() -> void:
 	panel.anchor_right = 1.0
 	panel.anchor_top = 1.0
 	panel.anchor_bottom = 1.0
-	panel.offset_left = 16.0
-	panel.offset_right = -16.0
-	panel.offset_top = -104.0
-	panel.offset_bottom = -12.0
+	panel.offset_left = 12.0
+	panel.offset_right = -12.0
+	panel.offset_top = -174.0
+	panel.offset_bottom = -10.0
 	root.add_child(panel)
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	panel.add_child(row)
+	var button_rows := VBoxContainer.new()
+	button_rows.add_theme_constant_override("separation", 8)
+	panel.add_child(button_rows)
+
+	var row_one := HBoxContainer.new()
+	row_one.add_theme_constant_override("separation", 8)
+	button_rows.add_child(row_one)
+	var row_two := HBoxContainer.new()
+	row_two.add_theme_constant_override("separation", 8)
+	button_rows.add_child(row_two)
 
 	select_button = _make_button("Next Bed", Color(0.40, 0.53, 0.43))
 	select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	select_button.pressed.connect(_on_select_pressed)
-	row.add_child(select_button)
+	row_one.add_child(select_button)
 
-	plant_button = _make_button("Plant  (5)", Color(0.33, 0.58, 0.34))
+	plant_button = _make_button("Plant", Color(0.33, 0.58, 0.34))
 	plant_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	plant_button.pressed.connect(_on_plant_pressed)
-	row.add_child(plant_button)
+	row_one.add_child(plant_button)
 
 	water_button = _make_button("Water", Color(0.30, 0.52, 0.72))
 	water_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	water_button.pressed.connect(_on_water_pressed)
-	row.add_child(water_button)
+	row_one.add_child(water_button)
+
+	shop_button = _make_button("Shop", Color(0.65, 0.48, 0.25))
+	shop_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_button.pressed.connect(_on_shop_pressed)
+	row_two.add_child(shop_button)
+
+	harvest_button = _make_button("Sell Bloom", Color(0.57, 0.42, 0.62))
+	harvest_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	harvest_button.pressed.connect(_on_harvest_pressed)
+	row_two.add_child(harvest_button)
+
+	rest_button = _make_button("Rest +3", Color(0.34, 0.55, 0.56))
+	rest_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rest_button.pressed.connect(_on_rest_pressed)
+	row_two.add_child(rest_button)
 
 	status_label = Label.new()
 	status_label.anchor_left = 0.0
@@ -212,8 +260,8 @@ func _build_ui() -> void:
 	status_label.anchor_bottom = 1.0
 	status_label.offset_left = 22.0
 	status_label.offset_right = -22.0
-	status_label.offset_top = -142.0
-	status_label.offset_bottom = -112.0
+	status_label.offset_top = -210.0
+	status_label.offset_bottom = -178.0
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_label.add_theme_font_size_override("font_size", 18)
 	status_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
@@ -249,10 +297,14 @@ func _on_plant_pressed() -> void:
 	if planted[selected_plot]:
 		status_label.text = "This bed already has a flower growing."
 		return
-	if coins < PLOT_COST:
-		status_label.text = "You need 5 coins for a seed."
+	if seeds <= 0:
+		status_label.text = "No seeds left. Visit the shop for more."
 		return
-	coins -= PLOT_COST
+	if energy < 1:
+		status_label.text = "You're out of energy. Rest and come back soon."
+		return
+	seeds -= 1
+	energy -= 1
 	planted[selected_plot] = true
 	growth[selected_plot] = 0.05
 	flower_nodes[selected_plot].visible = true
@@ -266,22 +318,89 @@ func _on_water_pressed() -> void:
 		status_label.text = "Plant a seed here first."
 		return
 	if growth[selected_plot] >= 1.0:
-		status_label.text = "This flower is already in bloom. Lovely!"
+		status_label.text = "This flower is ready to harvest!"
 		return
+	if energy < 1:
+		status_label.text = "You're out of energy. Rest and come back soon."
+		return
+	energy -= 1
 	growth[selected_plot] = minf(1.0, growth[selected_plot] + 0.28)
 	_update_flower(selected_plot)
 	status_label.text = "Watered! Your flower is growing."
 	if growth[selected_plot] >= 1.0:
-		coins += 8
-		status_label.text = "Beautiful bloom! You earned 8 coins."
+		status_label.text = "Beautiful bloom! Harvest it to earn %d coins." % FLOWER_SELL_PRICE
 	_save_progress()
 	_refresh_ui()
+
+func _on_shop_pressed() -> void:
+	if coins < SEED_PRICE:
+		status_label.text = "Seeds cost %d coins. Sell a bloom first." % SEED_PRICE
+		return
+	coins -= SEED_PRICE
+	seeds += 1
+	status_label.text = "Bought a seed! You now have %d." % seeds
+	_save_progress()
+	_refresh_ui()
+
+func _on_harvest_pressed() -> void:
+	if not planted[selected_plot] or growth[selected_plot] < 1.0:
+		status_label.text = "Let this flower finish growing before harvesting."
+		return
+	if energy < 1:
+		status_label.text = "You're out of energy. Rest and come back soon."
+		return
+	energy -= 1
+	coins += FLOWER_SELL_PRICE
+	planted[selected_plot] = false
+	growth[selected_plot] = 0.0
+	flower_nodes[selected_plot].visible = false
+	status_label.text = "Flower sold for %d coins. Lovely work!" % FLOWER_SELL_PRICE
+	_save_progress()
+	_refresh_ui()
+
+func _on_rest_pressed() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	if energy >= MAX_ENERGY:
+		status_label.text = "Your energy is already full."
+		return
+	if last_rest_time > 0 and now - last_rest_time < REST_COOLDOWN_SECONDS:
+		var remaining := int(REST_COOLDOWN_SECONDS - (now - last_rest_time))
+		status_label.text = "Take a little break. Rest is ready in %d sec." % remaining
+		return
+	energy = mini(MAX_ENERGY, energy + 3)
+	last_rest_time = now
+	last_energy_time = now
+	status_label.text = "You took a breather and restored 3 energy."
+	_save_progress()
+	_refresh_ui()
+
+func _update_energy() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	if last_energy_time <= 0:
+		last_energy_time = now
+		return
+	if energy >= MAX_ENERGY:
+		last_energy_time = now
+		return
+	var elapsed := maxi(0, now - last_energy_time)
+	var restored := int(float(elapsed) / ENERGY_REGEN_SECONDS)
+	if restored > 0:
+		energy = mini(MAX_ENERGY, energy + restored)
+		last_energy_time += int(float(restored) * ENERGY_REGEN_SECONDS)
+		if energy >= MAX_ENERGY:
+			last_energy_time = now
+		_save_progress()
+		_refresh_ui()
 
 func _load_progress() -> void:
 	var save := ConfigFile.new()
 	if save.load("user://garden_haven.cfg") != OK:
 		return
 	coins = int(save.get_value("garden", "coins", coins))
+	seeds = int(save.get_value("garden", "seeds", seeds))
+	energy = clampi(int(save.get_value("garden", "energy", energy)), 0, MAX_ENERGY)
+	last_energy_time = int(save.get_value("garden", "last_energy_time", int(Time.get_unix_time_from_system())))
+	last_rest_time = int(save.get_value("garden", "last_rest_time", 0))
 	var saved_planted: Array = save.get_value("garden", "planted", [])
 	var saved_growth: Array = save.get_value("garden", "growth", [])
 	for i in range(mini(plots.size(), mini(saved_planted.size(), saved_growth.size()))):
@@ -295,6 +414,10 @@ func _load_progress() -> void:
 func _save_progress() -> void:
 	var save := ConfigFile.new()
 	save.set_value("garden", "coins", coins)
+	save.set_value("garden", "seeds", seeds)
+	save.set_value("garden", "energy", energy)
+	save.set_value("garden", "last_energy_time", last_energy_time)
+	save.set_value("garden", "last_rest_time", last_rest_time)
 	save.set_value("garden", "planted", planted)
 	save.set_value("garden", "growth", growth)
 	var error := save.save("user://garden_haven.cfg")
@@ -368,11 +491,12 @@ func _material(color: Color) -> StandardMaterial3D:
 
 func _refresh_ui() -> void:
 	coins_label.text = "  ✿  %d coins" % coins
+	energy_label.text = "  ⚡  %d / %d energy" % [energy, MAX_ENERGY]
+	seed_label.text = "  🌱  %d seeds" % seeds
 	plot_label.text = "Garden bed %d of %d" % [selected_plot + 1, plots.size()]
-	if planted[selected_plot]:
-		plant_button.disabled = true
-		plant_button.text = "Growing..."
-	else:
-		plant_button.disabled = coins < PLOT_COST
-		plant_button.text = "Plant  (5)"
-	water_button.disabled = not planted[selected_plot] or growth[selected_plot] >= 1.0
+	plant_button.disabled = planted[selected_plot] or seeds <= 0 or energy < 1
+	plant_button.text = "Growing..." if planted[selected_plot] else "Plant"
+	water_button.disabled = not planted[selected_plot] or growth[selected_plot] >= 1.0 or energy < 1
+	harvest_button.disabled = not planted[selected_plot] or growth[selected_plot] < 1.0 or energy < 1
+	shop_button.disabled = coins < SEED_PRICE
+	rest_button.disabled = energy >= MAX_ENERGY or (last_rest_time > 0 and int(Time.get_unix_time_from_system()) - last_rest_time < REST_COOLDOWN_SECONDS)
