@@ -284,7 +284,7 @@ func _load_progress() -> void:
 	coins = int(save.get_value("garden", "coins", coins))
 	var saved_planted: Array = save.get_value("garden", "planted", [])
 	var saved_growth: Array = save.get_value("garden", "growth", [])
-	for i in range(mini(plots.size(), saved_planted.size(), saved_growth.size())):
+	for i in range(mini(plots.size(), mini(saved_planted.size(), saved_growth.size()))):
 		planted[i] = bool(saved_planted[i])
 		growth[i] = clampf(float(saved_growth[i]), 0.0, 1.0)
 		if planted[i]:
