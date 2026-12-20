@@ -25,8 +25,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	for i in range(plots.size()):
 		if planted[i] and growth[i] < 1.0:
+			var previous_stage := int(growth[i] * 4.0)
 			growth[i] = minf(1.0, growth[i] + delta / GROW_SECONDS)
-			_update_flower(i)
+			if int(growth[i] * 4.0) != previous_stage or growth[i] >= 1.0:
+				_update_flower(i)
 			if growth[i] >= 1.0:
 				coins += 8
 				status_label.text = "A flower bloomed! You earned 8 coins."
