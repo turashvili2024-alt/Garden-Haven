@@ -6,6 +6,7 @@ config_version=5
 [application]
 
 config/name="Garden Haven"
+config/icon="res://assets/garden_haven_icon.svg"
 run/main_scene="res://scenes/main.tscn"
 config/description="A calm little 3D garden to grow and personalize."
 
