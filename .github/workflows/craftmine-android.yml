@@ -1,38 +1,54 @@
 name: CraftMine Android APK
 
 on:
-  push:
-    paths:
-      - 'CraftMine/**'
-      - '.github/workflows/craftmine-android.yml'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "CraftMine/**"
+      - ".github/workflows/craftmine-android.yml"
+
+permissions:
+  contents: read
 
 jobs:
-  export-android:
+  build-android:
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.3
     steps:
-      - name: Checkout
+      - name: Check out project
         uses: actions/checkout@v4
-      - name: Configure Android SDK
+
+      - name: Configure Godot Android export environment
         run: |
-          mkdir -p ~/.config/godot
-          mkdir -p ~/.local/share/godot
-          ln -s "$ANDROID_HOME" ~/.local/share/godot/android
-          printf 'sdk=%s\n' "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.tres
-      - name: Create debug keystore
+          mkdir -p ~/.local/share/godot/export_templates ~/.config ~/.android
+          mv /root/.config/godot ~/.config/godot
+          mv /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
+          echo 'export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"' >> ~/.config/godot/editor_settings-4.3.tres
+          echo 'export/android/android_sdk_path = "/usr/lib/android-sdk"' >> ~/.config/godot/editor_settings-4.3.tres
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Import CraftMine project
+        working-directory: CraftMine
+        run: godot --headless --editor --path . --quit
+
+      - name: Export CraftMine Android APK
+        working-directory: CraftMine
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /github/home/.android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
-          keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-      - name: Import project
-        run: godot --headless --path CraftMine --editor --quit
-      - name: Export APK
-        run: godot --headless --path CraftMine --export-debug "Android" build/CraftMine.apk
-      - name: Verify APK
-        run: test -s CraftMine/build/CraftMine.apk
-      - name: Upload APK
+          mkdir -p build
+          test -f "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH"
+          godot --headless --verbose --path . --export-debug "Android" build/CraftMine.apk
+          test -s build/CraftMine.apk
+
+      - name: Upload CraftMine APK
         uses: actions/upload-artifact@v4
         with:
           name: CraftMine-Android-APK
           path: CraftMine/build/CraftMine.apk
+          if-no-files-found: error
           retention-days: 14
