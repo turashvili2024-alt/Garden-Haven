@@ -23,6 +23,7 @@ var select_button: Button
 func _ready() -> void:
 	_build_world()
 	_build_garden()
+	_load_progress()
 	_build_decorations()
 	_build_ui()
 	_refresh_ui()
@@ -256,6 +257,7 @@ func _on_plant_pressed() -> void:
 	flower_nodes[selected_plot].visible = true
 	_update_flower(selected_plot)
 	status_label.text = "A little seed is growing. Give it some water!"
+	_save_progress()
 	_refresh_ui()
 
 func _on_water_pressed() -> void:
@@ -271,7 +273,33 @@ func _on_water_pressed() -> void:
 	if growth[selected_plot] >= 1.0:
 		coins += 8
 		status_label.text = "Beautiful bloom! You earned 8 coins."
+	_save_progress()
 	_refresh_ui()
+
+func _load_progress() -> void:
+	var save := ConfigFile.new()
+	if save.load("user://garden_haven.cfg") != OK:
+		return
+	coins = int(save.get_value("garden", "coins", coins))
+	var saved_planted: Array = save.get_value("garden", "planted", [])
+	var saved_growth: Array = save.get_value("garden", "growth", [])
+	for i in range(mini(plots.size(), saved_planted.size(), saved_growth.size())):
+		planted[i] = bool(saved_planted[i])
+		growth[i] = clampf(float(saved_growth[i]), 0.0, 1.0)
+		if planted[i]:
+			flower_nodes[i].visible = true
+			_update_flower(i)
+
+
+func _save_progress() -> void:
+	var save := ConfigFile.new()
+	save.set_value("garden", "coins", coins)
+	save.set_value("garden", "planted", planted)
+	save.set_value("garden", "growth", growth)
+	var error := save.save("user://garden_haven.cfg")
+	if error != OK:
+		push_warning("Garden Haven could not save progress.")
+
 
 func _update_flower(index: int) -> void:
 	var flower := flower_nodes[index]
