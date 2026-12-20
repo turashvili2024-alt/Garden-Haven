@@ -9,6 +9,10 @@ var plots: Array[Node3D] = []
 var planted: Array[bool] = [false, false, false]
 var growth: Array[float] = [0.0, 0.0, 0.0]
 var flower_nodes: Array[Node3D] = []
+var camera_rig: Node3D
+var garden_camera: Camera3D
+var dragging_camera := false
+var last_pointer := Vector2.ZERO
 var status_label: Label
 var coins_label: Label
 var plot_label: Label
@@ -34,6 +38,38 @@ func _process(delta: float) -> void:
 				status_label.text = "A flower bloomed! You earned 8 coins."
 				_refresh_ui()
 
+func _unhandled_input(event: InputEvent) -> void:
+	# Drag anywhere on the garden to orbit the view. UI buttons remain usable.
+	if event is InputEventScreenTouch:
+		dragging_camera = event.pressed
+		last_pointer = event.position
+	elif event is InputEventScreenDrag and dragging_camera:
+		_orbit_camera(event.relative)
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			dragging_camera = event.pressed
+			last_pointer = event.position
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_camera(0.9)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_camera(1.1)
+	elif event is InputEventMouseMotion and dragging_camera:
+		_orbit_camera(event.relative)
+	elif event is InputEventMagnifyGesture:
+		_zoom_camera(1.0 / event.factor)
+
+
+func _orbit_camera(delta: Vector2) -> void:
+	camera_rig.rotation.y -= delta.x * 0.006
+	garden_camera.rotation_degrees.x = clampf(garden_camera.rotation_degrees.x - delta.y * 0.12, -48.0, -18.0)
+
+
+func _zoom_camera(multiplier: float) -> void:
+	var distance := garden_camera.position.length() * multiplier
+	distance = clampf(distance, 9.0, 24.0)
+	garden_camera.position = garden_camera.position.normalized() * distance
+
+
 func _build_world() -> void:
 	var world := WorldEnvironment.new()
 	var environment := Environment.new()
@@ -58,12 +94,16 @@ func _build_world() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	var camera := Camera3D.new()
-	camera.position = Vector3(0.0, 8.8, 12.5)
-	camera.rotation_degrees = Vector3(-31.0, 0.0, 0.0)
-	camera.current = true
-	camera.fov = 48.0
-	add_child(camera)
+	camera_rig = Node3D.new()
+	camera_rig.position = Vector3.ZERO
+	add_child(camera_rig)
+
+	garden_camera = Camera3D.new()
+	garden_camera.position = Vector3(0.0, 8.8, 12.5)
+	garden_camera.rotation_degrees = Vector3(-31.0, 0.0, 0.0)
+	garden_camera.current = true
+	garden_camera.fov = 48.0
+	camera_rig.add_child(garden_camera)
 
 	_add_box(self, Vector3(0.0, -0.35, 0.0), Vector3(22.0, 0.5, 22.0), Color(0.30, 0.48, 0.27))
 	_add_box(self, Vector3(0.0, -0.07, 2.0), Vector3(2.0, 0.12, 13.0), Color(0.73, 0.62, 0.43))
