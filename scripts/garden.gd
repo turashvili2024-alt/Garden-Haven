@@ -38,6 +38,7 @@ func _process(delta: float) -> void:
 			if growth[i] >= 1.0:
 				coins += 8
 				status_label.text = "A flower bloomed! You earned 8 coins."
+				_save_progress()
 				_refresh_ui()
 
 func _unhandled_input(event: InputEvent) -> void:
