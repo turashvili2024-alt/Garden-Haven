@@ -23,6 +23,7 @@ var select_button: Button
 func _ready() -> void:
 	_build_world()
 	_build_garden()
+	_build_decorations()
 	_build_ui()
 	_refresh_ui()
 
@@ -113,6 +114,31 @@ func _build_world() -> void:
 		var shrub := _make_sphere(Color(0.20, 0.42, 0.22), Vector3(1.15, 1.0, 1.0))
 		shrub.position = p + Vector3(0.0, 0.45, 0.0)
 		add_child(shrub)
+
+func _build_decorations() -> void:
+	# A simple timber fence frames the garden without crowding the play area.
+	var fence_wood := Color(0.48, 0.31, 0.19)
+	for side in [-1.0, 1.0]:
+		for step in range(9):
+			var z := -9.0 + float(step) * 2.25
+			_add_box(self, Vector3(side * 9.7, 0.48, z), Vector3(0.22, 1.0, 0.22), fence_wood)
+		_add_box(self, Vector3(side * 9.7, 0.78, 0.0), Vector3(0.16, 0.16, 18.0), fence_wood)
+		_add_box(self, Vector3(side * 9.7, 0.38, 0.0), Vector3(0.16, 0.14, 18.0), fence_wood)
+	for step in range(9):
+		var x := -9.0 + float(step) * 2.25
+		_add_box(self, Vector3(x, 0.48, -9.7), Vector3(0.22, 1.0, 0.22), fence_wood)
+		_add_box(self, Vector3(x, 0.48, 9.7), Vector3(0.22, 1.0, 0.22), fence_wood)
+	_add_box(self, Vector3(0.0, 0.78, -9.7), Vector3(18.0, 0.16, 0.16), fence_wood)
+	_add_box(self, Vector3(0.0, 0.38, -9.7), Vector3(18.0, 0.14, 0.16), fence_wood)
+	_add_box(self, Vector3(0.0, 0.78, 9.7), Vector3(18.0, 0.16, 0.16), fence_wood)
+	_add_box(self, Vector3(0.0, 0.38, 9.7), Vector3(18.0, 0.14, 0.16), fence_wood)
+
+	# Softly colored stepping stones sit on the garden path.
+	var stone_colors := [Color(0.72, 0.69, 0.59), Color(0.66, 0.66, 0.57), Color(0.77, 0.72, 0.62)]
+	for step in range(6):
+		var stone := _add_box(self, Vector3(0.0, 0.015, 7.0 - float(step) * 2.1), Vector3(1.15, 0.10, 0.82), stone_colors[step % stone_colors.size()])
+		stone.rotation_degrees.y = -8.0 if step % 2 == 0 else 7.0
+
 
 func _build_garden() -> void:
 	for i in range(3):
