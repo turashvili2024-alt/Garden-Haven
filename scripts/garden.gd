@@ -34,6 +34,9 @@ var select_button: Button
 var shop_button: Button
 var harvest_button: Button
 var rest_button: Button
+var shop_overlay: ColorRect
+var shop_buy_button: Button
+var shop_info_label: Label
 
 func _ready() -> void:
 	_build_world()
@@ -128,14 +131,29 @@ func _build_world() -> void:
 	garden_camera.fov = 48.0
 	camera_rig.add_child(garden_camera)
 
-	_add_box(self, Vector3(0.0, -0.35, 0.0), Vector3(22.0, 0.5, 22.0), Color(0.30, 0.48, 0.27))
-	_add_box(self, Vector3(0.0, -0.07, 2.0), Vector3(2.0, 0.12, 13.0), Color(0.73, 0.62, 0.43))
+	var lawn := MeshInstance3D.new()
+	var lawn_mesh := PlaneMesh.new()
+	lawn_mesh.size = Vector2(22.0, 22.0)
+	lawn.mesh = lawn_mesh
+	lawn.position.y = -0.10
+	lawn.material_override = _material(Color(0.34, 0.55, 0.29))
+	add_child(lawn)
+	# Soft, irregular stepping stones replace the old square path blocks.
+	for step in range(8):
+		var stone := _make_sphere(Color(0.72, 0.68, 0.56), Vector3(0.62, 0.07, 0.43))
+		stone.position = Vector3(sin(float(step) * 0.55) * 0.22, -0.005, 8.0 - float(step) * 1.8)
+		stone.rotation_degrees.y = float(step % 3) * 11.0
+		add_child(stone)
 
 	# A few simple shrubs make the garden feel less empty.
 	for p in [Vector3(-7.0, 0.0, -5.0), Vector3(7.0, 0.0, -5.5), Vector3(-8.0, 0.0, 5.0), Vector3(8.0, 0.0, 5.0)]:
-		var shrub := _make_sphere(Color(0.20, 0.42, 0.22), Vector3(1.15, 1.0, 1.0))
-		shrub.position = p + Vector3(0.0, 0.45, 0.0)
-		add_child(shrub)
+		for cluster in range(3):
+			var shrub := _make_sphere(Color(0.20 + float(cluster) * 0.025, 0.40 + float(cluster) * 0.025, 0.21), Vector3(0.72, 0.72, 0.72))
+			shrub.position = p + Vector3(float(cluster - 1) * 0.48, 0.48 + (0.12 if cluster == 1 else 0.0), 0.0)
+			add_child(shrub)
+		var trunk := _make_cylinder(Color(0.38, 0.25, 0.15), 0.12, 1.0)
+		trunk.position = p + Vector3(0.0, 0.0, 0.0)
+		add_child(trunk)
 
 func _build_decorations() -> void:
 	# A simple timber fence frames the garden without crowding the play area.
@@ -167,8 +185,26 @@ func _build_garden() -> void:
 		var plot := Node3D.new()
 		plot.position = Vector3((i - 1) * 4.2, 0.0, -1.5)
 		add_child(plot)
-		_add_box(plot, Vector3.ZERO, Vector3(3.4, 0.38, 3.4), Color(0.43, 0.27, 0.16))
-		_add_box(plot, Vector3(0.0, 0.22, 0.0), Vector3(3.05, 0.12, 3.05), Color(0.25, 0.16, 0.10))
+		var bed_rim := MeshInstance3D.new()
+		var rim_mesh := CylinderMesh.new()
+		rim_mesh.top_radius = 1.72
+		rim_mesh.bottom_radius = 1.84
+		rim_mesh.height = 0.34
+		bed_rim.mesh = rim_mesh
+		bed_rim.scale = Vector3(1.0, 1.0, 0.88)
+		bed_rim.position.y = 0.12
+		bed_rim.material_override = _material(Color(0.48, 0.30, 0.17))
+		plot.add_child(bed_rim)
+		var soil := MeshInstance3D.new()
+		var soil_mesh := CylinderMesh.new()
+		soil_mesh.top_radius = 1.62
+		soil_mesh.bottom_radius = 1.62
+		soil_mesh.height = 0.12
+		soil.mesh = soil_mesh
+		soil.scale = Vector3(1.0, 1.0, 0.88)
+		soil.position.y = 0.31
+		soil.material_override = _material(Color(0.27, 0.17, 0.11))
+		plot.add_child(soil)
 		plots.append(plot)
 		var flower := Node3D.new()
 		flower.position = Vector3(0.0, 0.28, 0.0)
@@ -183,29 +219,29 @@ func _build_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 
-	coins_label = Label.new()
-	coins_label.position = Vector2(24, 14)
-	coins_label.add_theme_font_size_override("font_size", 25)
-	coins_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
-	root.add_child(coins_label)
+	var hud := PanelContainer.new()
+	hud.position = Vector2(16, 14)
+	hud.custom_minimum_size = Vector2(236, 144)
+	hud.add_theme_stylebox_override("panel", _panel_style(Color(0.94, 0.95, 0.84, 0.94), 22))
+	root.add_child(hud)
+	var hud_stack := VBoxContainer.new()
+	hud_stack.add_theme_constant_override("separation", 5)
+	hud.add_child(hud_stack)
 
-	energy_label = Label.new()
-	energy_label.position = Vector2(24, 48)
-	energy_label.add_theme_font_size_override("font_size", 20)
-	energy_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
-	root.add_child(energy_label)
+	var game_title := Label.new()
+	game_title.text = "GARDEN HAVEN"
+	game_title.add_theme_font_size_override("font_size", 19)
+	game_title.add_theme_color_override("font_color", Color(0.17, 0.32, 0.20))
+	hud_stack.add_child(game_title)
 
-	seed_label = Label.new()
-	seed_label.position = Vector2(24, 78)
-	seed_label.add_theme_font_size_override("font_size", 19)
-	seed_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
-	root.add_child(seed_label)
-
-	plot_label = Label.new()
-	plot_label.position = Vector2(24, 108)
-	plot_label.add_theme_font_size_override("font_size", 19)
-	plot_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
-	root.add_child(plot_label)
+	coins_label = _make_hud_label(22)
+	hud_stack.add_child(coins_label)
+	energy_label = _make_hud_label(18)
+	hud_stack.add_child(energy_label)
+	seed_label = _make_hud_label(18)
+	hud_stack.add_child(seed_label)
+	plot_label = _make_hud_label(16)
+	hud_stack.add_child(plot_label)
 
 	var panel := PanelContainer.new()
 	panel.anchor_left = 0.0
@@ -216,6 +252,7 @@ func _build_ui() -> void:
 	panel.offset_right = -12.0
 	panel.offset_top = -174.0
 	panel.offset_bottom = -10.0
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.93, 0.94, 0.84, 0.97), 24))
 	root.add_child(panel)
 
 	var button_rows := VBoxContainer.new()
@@ -270,29 +307,127 @@ func _build_ui() -> void:
 	status_label.offset_bottom = -178.0
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_label.add_theme_font_size_override("font_size", 18)
-	status_label.add_theme_color_override("font_color", Color(0.12, 0.20, 0.12))
+	status_label.add_theme_color_override("font_color", Color(0.10, 0.22, 0.13))
+	status_label.add_theme_font_size_override("font_size", 16)
 	root.add_child(status_label)
-	status_label.text = "Welcome to your garden. Choose a bed to begin."
+	status_label.text = "Welcome home. Choose a garden bed to begin."
+
+	_build_shop_overlay(root)
 
 func _make_button(caption: String, color: Color) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size = Vector2(0.0, 64.0)
 	button.add_theme_font_size_override("font_size", 20)
-	button.add_theme_color_override("font_color", Color.WHITE)
+	button.add_theme_color_override("font_color", Color(0.98, 0.98, 0.91))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color.WHITE)
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	style.corner_radius_top_left = 16
-	style.corner_radius_top_right = 16
-	style.corner_radius_bottom_left = 16
-	style.corner_radius_bottom_right = 16
-	style.content_margin_left = 12.0
-	style.content_margin_right = 12.0
+	style.corner_radius_top_left = 18
+	style.corner_radius_top_right = 18
+	style.corner_radius_bottom_left = 18
+	style.corner_radius_bottom_right = 18
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
 	button.add_theme_stylebox_override("normal", style)
 	var hover := style.duplicate()
 	hover.bg_color = color.lightened(0.12)
 	button.add_theme_stylebox_override("hover", hover)
+	var pressed := style.duplicate()
+	pressed.bg_color = color.darkened(0.12)
+	button.add_theme_stylebox_override("pressed", pressed)
+	var disabled := style.duplicate()
+	disabled.bg_color = Color(0.48, 0.53, 0.47, 0.75)
+	button.add_theme_stylebox_override("disabled", disabled)
 	return button
+
+func _panel_style(color: Color, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.corner_radius_top_left = radius
+	style.corner_radius_top_right = radius
+	style.corner_radius_bottom_left = radius
+	style.corner_radius_bottom_right = radius
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 12.0
+	style.content_margin_bottom = 12.0
+	style.shadow_color = Color(0.08, 0.15, 0.08, 0.18)
+	style.shadow_size = 8
+	return style
+
+func _make_hud_label(font_size: int) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color(0.17, 0.27, 0.18))
+	return label
+
+func _build_shop_overlay(root: Control) -> void:
+	shop_overlay = ColorRect.new()
+	shop_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shop_overlay.color = Color(0.04, 0.10, 0.06, 0.62)
+	shop_overlay.visible = false
+	shop_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(shop_overlay)
+
+	var card := PanelContainer.new()
+	card.anchor_left = 0.08
+	card.anchor_right = 0.92
+	card.anchor_top = 0.22
+	card.anchor_bottom = 0.78
+	card.add_theme_stylebox_override("panel", _panel_style(Color(0.96, 0.95, 0.84), 28))
+	shop_overlay.add_child(card)
+
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	card.add_child(content)
+
+	var title := Label.new()
+	title.text = "THE GARDEN SHOP"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 25)
+	title.add_theme_color_override("font_color", Color(0.18, 0.34, 0.21))
+	content.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "Little things to help your garden grow"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_color_override("font_color", Color(0.36, 0.43, 0.32))
+	content.add_child(subtitle)
+
+	var seed_card := PanelContainer.new()
+	seed_card.add_theme_stylebox_override("panel", _panel_style(Color(0.88, 0.91, 0.77), 18))
+	content.add_child(seed_card)
+	var seed_content := VBoxContainer.new()
+	seed_content.add_theme_constant_override("separation", 6)
+	seed_card.add_child(seed_content)
+
+	var seed_title := Label.new()
+	seed_title.text = "🌼  Wildflower seed packet"
+	seed_title.add_theme_font_size_override("font_size", 19)
+	seed_title.add_theme_color_override("font_color", Color(0.18, 0.30, 0.18))
+	seed_content.add_child(seed_title)
+
+	shop_info_label = Label.new()
+	shop_info_label.text = "A small packet with 3 seeds. Plant them in any empty bed."
+	shop_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	shop_info_label.add_theme_font_size_override("font_size", 15)
+	shop_info_label.add_theme_color_override("font_color", Color(0.29, 0.37, 0.27))
+	seed_content.add_child(shop_info_label)
+
+	shop_buy_button = _make_button("BUY 3 SEEDS  ·  5 COINS", Color(0.29, 0.52, 0.33))
+	shop_buy_button.custom_minimum_size = Vector2(0.0, 54.0)
+	shop_buy_button.pressed.connect(_on_buy_seed_pressed)
+	seed_content.add_child(shop_buy_button)
+
+	var close_button := _make_button("Close shop", Color(0.48, 0.53, 0.43))
+	close_button.custom_minimum_size = Vector2(0.0, 48.0)
+	close_button.pressed.connect(func(): shop_overlay.visible = false)
+	content.add_child(close_button)
 
 func _on_select_pressed() -> void:
 	selected_plot = (selected_plot + 1) % plots.size()
@@ -339,12 +474,19 @@ func _on_water_pressed() -> void:
 	_refresh_ui()
 
 func _on_shop_pressed() -> void:
+	shop_overlay.visible = true
+	shop_buy_button.disabled = coins < SEED_PRICE
+	shop_info_label.text = "A packet with 3 wildflower seeds. You have %d seeds.\nPrice: %d coins." % [seeds, SEED_PRICE]
+
+func _on_buy_seed_pressed() -> void:
 	if coins < SEED_PRICE:
-		status_label.text = "Seeds cost %d coins. Sell a bloom first." % SEED_PRICE
+		shop_info_label.text = "Not enough coins yet. Sell a flower to earn more."
+		shop_buy_button.disabled = true
 		return
 	coins -= SEED_PRICE
-	seeds += 1
-	status_label.text = "Bought a seed! You now have %d." % seeds
+	seeds += 3
+	status_label.text = "Seed packet purchased! +3 seeds."
+	shop_info_label.text = "Purchase complete! You now have %d seeds." % seeds
 	_save_progress()
 	_refresh_ui()
 
@@ -504,5 +646,7 @@ func _refresh_ui() -> void:
 	plant_button.text = "Growing..." if planted[selected_plot] else "Plant"
 	water_button.disabled = not planted[selected_plot] or growth[selected_plot] >= 1.0 or energy < 1
 	harvest_button.disabled = not planted[selected_plot] or growth[selected_plot] < 1.0 or energy < 1
-	shop_button.disabled = coins < SEED_PRICE
+	shop_button.disabled = false
+	if is_instance_valid(shop_overlay) and shop_overlay.visible:
+		shop_buy_button.disabled = coins < SEED_PRICE
 	rest_button.disabled = energy >= MAX_ENERGY or (last_rest_time > 0 and int(Time.get_unix_time_from_system()) - last_rest_time < REST_COOLDOWN_SECONDS)
